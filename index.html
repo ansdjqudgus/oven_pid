@@ -1,0 +1,1885 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>[과제 2] 전기 오븐 온도 PID 제어 시뮬레이터 (2용량 열전달 모델 · 외란 검증)</title>
+    <style>
+        /* 외부 CDN 없이 독립 실행되는 다크 테마 스타일 시스템 */
+        :root {
+            --bg-body: #0f172a;
+            --bg-card: #111827;
+            --bg-panel: #1e293b;
+            --bg-input: #090d16;
+            --border-color: #334155;
+            --border-subtle: #1e293b;
+            --text-main: #f8fafc;
+            --text-sub: #cbd5e1;
+            --text-muted: #94a3b8;
+            --accent-orange: #f97316;
+            --accent-orange-hover: #ea580c;
+            --accent-sky: #38bdf8;
+            --accent-emerald: #10b981;
+            --accent-rose: #f43f5e;
+            --accent-amber: #fbbf24;
+            --accent-purple: #c084fc;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Malgun Gothic", "맑은 고딕", "Segoe UI", Roboto, sans-serif;
+            background-color: var(--bg-body);
+            color: var(--text-main);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            line-height: 1.45;
+        }
+
+        /* 상단 헤더 */
+        header {
+            background-color: #0b1120;
+            border-bottom: 1px solid var(--border-subtle);
+            padding: 16px 24px;
+            box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+        }
+
+        .header-inner {
+            max-width: 1360px;
+            margin: 0 auto;
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 14px;
+        }
+
+        .badge-row {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+
+        .badge-project {
+            padding: 3px 10px;
+            font-size: 12px;
+            font-weight: 700;
+            background: rgba(249, 115, 22, 0.18);
+            color: #fb923c;
+            border: 1px solid rgba(249, 115, 22, 0.35);
+            border-radius: 999px;
+        }
+
+        .model-subtitle {
+            font-size: 12px;
+            color: var(--text-muted);
+        }
+
+        h1 {
+            font-size: 21px;
+            font-weight: 800;
+            margin-top: 5px;
+            letter-spacing: -0.02em;
+        }
+
+        .formula-bar {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 10px;
+            background: rgba(30, 41, 59, 0.75);
+            border: 1px solid var(--border-color);
+            padding: 9px 14px;
+            border-radius: 12px;
+            font-size: 13px;
+        }
+
+        .formula-item {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .formula-label {
+            color: var(--text-muted);
+            font-weight: 600;
+        }
+
+        .code-pill {
+            padding: 3px 8px;
+            background: var(--bg-input);
+            border-radius: 6px;
+            font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+            font-weight: 700;
+        }
+
+        .text-sky { color: var(--accent-sky); }
+        .text-amber { color: var(--accent-amber); }
+        .text-orange { color: #fb923c; }
+        .text-emerald { color: #34d399; }
+        .text-rose { color: #fb7185; }
+        .text-purple { color: var(--accent-purple); }
+        .divider { color: #475569; }
+
+        /* 메인 반응형 2컬럼 그리드 */
+        main {
+            flex: 1;
+            max-width: 1360px;
+            width: 100%;
+            margin: 0 auto;
+            padding: 20px 24px;
+            display: grid;
+            grid-template-columns: 5fr 7fr;
+            gap: 22px;
+        }
+
+        @media (max-width: 1024px) {
+            main {
+                grid-template-columns: 1fr;
+                padding: 16px;
+            }
+        }
+
+        .col-stack {
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+        }
+
+        .card {
+            background-color: #0f172a;
+            border: 1px solid #1e293b;
+            border-radius: 16px;
+            padding: 18px;
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.35);
+        }
+
+        .card-flex {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .card-header {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            margin-bottom: 12px;
+        }
+
+        .card-title {
+            font-size: 15px;
+            font-weight: 700;
+            color: #f1f5f9;
+        }
+
+        /* 상태 배지 */
+        .pill-badge {
+            padding: 4px 11px;
+            border-radius: 999px;
+            font-size: 12px;
+            font-weight: 700;
+        }
+
+        .badge-sky {
+            background: rgba(56, 189, 248, 0.16);
+            color: #38bdf8;
+            border: 1px solid rgba(56, 189, 248, 0.35);
+        }
+
+        .badge-emerald {
+            background: rgba(16, 185, 129, 0.16);
+            color: #34d399;
+            border: 1px solid rgba(16, 185, 129, 0.35);
+        }
+
+        .badge-rose {
+            background: rgba(244, 63, 94, 0.18);
+            color: #fb7185;
+            border: 1px solid rgba(244, 63, 94, 0.4);
+        }
+
+        .badge-amber {
+            background: rgba(251, 191, 36, 0.16);
+            color: #fbbf24;
+            border: 1px solid rgba(251, 191, 36, 0.35);
+        }
+
+        /* 캔버스 컨테이너 */
+        .oven-canvas-wrap {
+            position: relative;
+            width: 100%;
+            aspect-ratio: 16 / 10.5;
+            background: var(--bg-input);
+            border-radius: 12px;
+            overflow: hidden;
+            border: 1px solid var(--border-subtle);
+        }
+
+        .chart-canvas-wrap {
+            position: relative;
+            width: 100%;
+            flex: 1;
+            min-height: 330px;
+            background: var(--bg-input);
+            border-radius: 12px;
+            border: 1px solid var(--border-subtle);
+            padding: 6px;
+        }
+
+        canvas {
+            width: 100%;
+            height: 100%;
+            display: block;
+        }
+
+        /* 타임라인 컨트롤 박스 */
+        .timeline-box {
+            margin-top: 14px;
+            background: rgba(30, 41, 59, 0.55);
+            padding: 13px;
+            border-radius: 12px;
+            border: 1px solid rgba(51, 65, 85, 0.65);
+        }
+
+        .timeline-meta {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 12px;
+            color: var(--text-sub);
+            margin-bottom: 8px;
+        }
+
+        .mono {
+            font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        }
+
+        .controls-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin-top: 10px;
+        }
+
+        .btn-group {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            flex-wrap: wrap;
+        }
+
+        button {
+            font-family: inherit;
+            cursor: pointer;
+            border: none;
+        }
+
+        .btn-primary {
+            padding: 7px 13px;
+            background: var(--accent-orange);
+            color: #ffffff;
+            font-size: 12px;
+            font-weight: 700;
+            border-radius: 8px;
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            box-shadow: 0 2px 8px rgba(249, 115, 22, 0.35);
+            transition: background 0.15s;
+        }
+
+        .btn-primary:hover { background: var(--accent-orange-hover); }
+
+        .btn-secondary {
+            padding: 7px 11px;
+            background: #334155;
+            color: #e2e8f0;
+            font-size: 12px;
+            font-weight: 600;
+            border-radius: 8px;
+            transition: background 0.15s;
+        }
+
+        .btn-secondary:hover { background: #475569; }
+
+        .btn-dist {
+            padding: 7px 11px;
+            background: rgba(56, 189, 248, 0.18);
+            color: #38bdf8;
+            border: 1px solid rgba(56, 189, 248, 0.45);
+            font-size: 12px;
+            font-weight: 700;
+            border-radius: 8px;
+            transition: all 0.15s;
+        }
+
+        .btn-dist:hover {
+            background: rgba(56, 189, 248, 0.3);
+        }
+
+        .speed-group {
+            display: flex;
+            align-items: center;
+            background: var(--bg-input);
+            border-radius: 8px;
+            padding: 2px;
+            border: 1px solid var(--border-color);
+        }
+
+        .speed-btn {
+            padding: 4px 8px;
+            font-size: 12px;
+            font-weight: 700;
+            border-radius: 6px;
+            background: transparent;
+            color: var(--text-muted);
+        }
+
+        .speed-btn.active {
+            background: #334155;
+            color: #ffffff;
+        }
+
+        /* 커스텀 슬라이더 */
+        input[type="range"] {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 100%;
+            background: transparent;
+            cursor: pointer;
+        }
+
+        input[type="range"]::-webkit-slider-runnable-track {
+            height: 6px;
+            border-radius: 999px;
+            background: #334155;
+        }
+
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 17px;
+            height: 17px;
+            border-radius: 50%;
+            background: var(--accent-orange);
+            border: 2px solid #ffffff;
+            margin-top: -5.5px;
+            box-shadow: 0 2px 5px rgba(0, 0, 0, 0.5);
+        }
+
+        input[type="range"]::-moz-range-track {
+            height: 6px;
+            border-radius: 999px;
+            background: #334155;
+        }
+
+        input[type="range"]::-moz-range-thumb {
+            width: 17px;
+            height: 17px;
+            border-radius: 50%;
+            background: var(--accent-orange);
+            border: 2px solid #ffffff;
+        }
+
+        /* 프리셋 버튼 리스트 */
+        .preset-list {
+            display: flex;
+            flex-direction: column;
+            gap: 7px;
+            margin-bottom: 16px;
+        }
+
+        .preset-btn {
+            width: 100%;
+            text-align: left;
+            padding: 9px 12px;
+            border-radius: 10px;
+            border: 1px solid var(--border-color);
+            background: rgba(30, 41, 59, 0.65);
+            color: var(--text-main);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            transition: background 0.15s, border-color 0.15s;
+        }
+
+        .preset-btn:hover {
+            background: rgba(30, 41, 59, 0.95);
+        }
+
+        .preset-btn.preset-optimal {
+            border: 2px solid rgba(16, 185, 129, 0.65);
+            background: rgba(6, 78, 59, 0.25);
+        }
+
+        .preset-btn.preset-active {
+            border: 2px solid var(--accent-orange);
+        }
+
+        .preset-title {
+            font-size: 12px;
+            font-weight: 700;
+        }
+
+        .preset-sub {
+            font-size: 11px;
+            color: var(--text-muted);
+            margin-top: 2px;
+        }
+
+        .preset-tag {
+            font-size: 11px;
+            padding: 2px 8px;
+            border-radius: 5px;
+            background: #334155;
+            color: #e2e8f0;
+            white-space: nowrap;
+        }
+
+        .preset-tag-opt {
+            background: #059669;
+            color: #ffffff;
+            font-weight: 700;
+        }
+
+        /* 파라미터 슬라이더 영역 */
+        .slider-group {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        .slider-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 12px;
+            margin-bottom: 4px;
+        }
+
+        .slider-label {
+            font-weight: 700;
+            color: #e2e8f0;
+        }
+
+        .slider-hint {
+            color: var(--text-muted);
+            font-weight: 400;
+        }
+
+        .num-input, .select-input {
+            background: var(--bg-input);
+            border: 1px solid var(--border-color);
+            border-radius: 6px;
+            padding: 4px 7px;
+            font-weight: 700;
+            font-size: 12px;
+            color: #ffffff;
+        }
+
+        .num-input {
+            width: 68px;
+            text-align: right;
+        }
+
+        .select-input {
+            cursor: pointer;
+            color: #38bdf8;
+        }
+
+        .disturbance-panel {
+            margin-top: 4px;
+            padding: 11px 12px;
+            background: rgba(14, 165, 233, 0.08);
+            border: 1px solid rgba(56, 189, 248, 0.3);
+            border-radius: 10px;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            font-size: 12px;
+        }
+
+        .dist-row {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+        }
+
+        .checkbox-label {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            cursor: pointer;
+            color: var(--text-sub);
+            user-select: none;
+        }
+
+        /* 범례 */
+        .legend-row {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 11px;
+            font-size: 12px;
+            color: var(--text-muted);
+        }
+
+        .legend-item {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+        }
+
+        .line-solid-orange {
+            width: 14px;
+            height: 3px;
+            background: var(--accent-orange);
+            border-radius: 2px;
+            display: inline-block;
+        }
+
+        .line-dash-emerald {
+            width: 14px;
+            border-top: 2px dashed var(--accent-emerald);
+            display: inline-block;
+        }
+
+        .line-dash-rose {
+            width: 14px;
+            border-top: 2px dashed var(--accent-rose);
+            display: inline-block;
+        }
+
+        .box-dist-sky {
+            width: 12px;
+            height: 12px;
+            background: rgba(56, 189, 248, 0.25);
+            border: 1px solid rgba(56, 189, 248, 0.6);
+            border-radius: 2px;
+            display: inline-block;
+        }
+
+        /* 성능 지표 3열 그리드 */
+        .metrics-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 12px;
+        }
+
+        @media (max-width: 640px) {
+            .metrics-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        .metric-box {
+            background: rgba(9, 13, 22, 0.9);
+            border: 1px solid var(--border-subtle);
+            border-radius: 12px;
+            padding: 14px;
+        }
+
+        .metric-top {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            font-size: 12px;
+            color: var(--text-muted);
+            margin-bottom: 6px;
+        }
+
+        .status-tag {
+            padding: 2px 7px;
+            border-radius: 5px;
+            font-size: 11px;
+            font-weight: 700;
+        }
+
+        .tag-pass {
+            background: rgba(16, 185, 129, 0.18);
+            color: #34d399;
+        }
+
+        .tag-fail {
+            background: rgba(244, 63, 94, 0.18);
+            color: #fb7185;
+        }
+
+        .metric-val-row {
+            display: flex;
+            align-items: baseline;
+            gap: 7px;
+            flex-wrap: wrap;
+        }
+
+        .metric-val {
+            font-size: 22px;
+            font-weight: 800;
+            color: #ffffff;
+        }
+
+        .metric-subval {
+            font-size: 12px;
+            color: var(--text-muted);
+        }
+
+        .metric-desc {
+            font-size: 11px;
+            color: #64748b;
+            margin-top: 6px;
+        }
+
+        .closed-loop-box {
+            margin-top: 14px;
+            background: rgba(30, 41, 59, 0.45);
+            border: 1px solid var(--border-subtle);
+            border-radius: 10px;
+            padding: 10px 14px;
+            font-size: 12px;
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+        }
+
+        .closed-loop-code {
+            color: #fcd34d;
+            background: var(--bg-input);
+            padding: 4px 10px;
+            border-radius: 6px;
+            overflow-x: auto;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- 상단 헤더 -->
+    <header>
+        <div class="header-inner">
+            <div>
+                <div class="badge-row">
+                    <span class="badge-project">자동제어 2차 프로젝트</span>
+                    <span class="model-subtitle">2용량 집중열용량 모델 (C₁=250, C₂=30, R₁=0.4, R₂=0.3) · 외란 응답 검증</span>
+                </div>
+                <h1>🔥 전기 오븐 온도 PID 제어 시뮬레이터</h1>
+            </div>
+
+            <!-- 전달함수 수식 배지 -->
+            <div class="formula-bar">
+                <div class="formula-item">
+                    <span class="formula-label">오븐 플랜트:</span>
+                    <code class="code-pill text-sky">G(s) = 0.3 / (900s² + 184s + 1)</code>
+                </div>
+                <span class="divider">|</span>
+                <div class="formula-item">
+                    <span class="formula-label">PID 제어기:</span>
+                    <code class="code-pill text-amber">C(s) = Kₚ + Kᵢ/s + Kₔ·s</code>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- 메인 2컬럼 그리드 -->
+    <main>
+        <!-- 좌측 컬럼: 오븐 시각화 & PID 제어 패널 -->
+        <div class="col-stack">
+
+            <!-- 1. 전기 오븐 시각화 카드 -->
+            <section class="card">
+                <div class="card-header">
+                    <h2 class="card-title">🖥️ 오븐 내부 동작 시각화</h2>
+                    <span id="statusBadge" class="pill-badge badge-sky">예열 대기 중</span>
+                </div>
+
+                <div class="oven-canvas-wrap">
+                    <canvas id="ovenCanvas"></canvas>
+                </div>
+
+                <!-- 타임라인 & 재생 컨트롤 -->
+                <div class="timeline-box">
+                    <div class="timeline-meta">
+                        <span>경과 시간: <strong id="currentTimeText" class="text-orange mono" style="font-size:13px;">0.0s</strong> / 300.0s</span>
+                        <span>히터 전력: <strong id="heaterPowerText" class="text-rose mono">0 W</strong> <span style="color:#94a3b8;">(최대 1,800W)</span></span>
+                    </div>
+
+                    <input type="range" id="timeScrubber" min="0" max="300" step="0.1" value="0">
+
+                    <div class="controls-row">
+                        <div class="btn-group">
+                            <button id="playPauseBtn" class="btn-primary" type="button">
+                                <span id="playPauseIcon">⏸</span>
+                                <span id="playPauseLabel">일시정지</span>
+                            </button>
+                            <button id="replayBtn" class="btn-secondary" type="button">↺ 처음부터</button>
+                            <button id="manualDoorBtn" class="btn-dist" type="button" title="현재 시점에 6초간 오븐 문을 열어 외란을 발생시킵니다">🚪 지금 문 열기</button>
+                        </div>
+
+                        <div class="speed-group">
+                            <button type="button" data-speed="2" class="speed-btn">2x</button>
+                            <button type="button" data-speed="5" class="speed-btn active">5x</button>
+                            <button type="button" data-speed="10" class="speed-btn">10x</button>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- 2. PID 파라미터 및 Case 1~5 프리셋 조작 패널 -->
+            <section class="card card-flex">
+                <div class="card-header">
+                    <h2 class="card-title">🎛️ PID 제어기 파라미터 튜닝</h2>
+                    <span id="rhStabilityBadge" class="pill-badge badge-emerald" style="font-size:11px; padding:2px 9px;">Routh-Hurwitz 안정</span>
+                </div>
+
+                <!-- 프리셋 버튼 5개 -->
+                <div class="preset-list">
+                    <button type="button" id="preset1Btn" class="preset-btn">
+                        <div>
+                            <div class="preset-title text-sky">Case 1: P 제어 (오차 6.79°C 잔존 및 정착 실패)</div>
+                            <div class="preset-sub mono">Kp = 85.0, Ki = 0.00, Kd = 0.0</div>
+                        </div>
+                        <span class="preset-tag">적용</span>
+                    </button>
+
+                    <button type="button" id="preset2Btn" class="preset-btn">
+                        <div>
+                            <div class="preset-title text-rose">Case 2: PI 제어 (감쇠 부족 및 정착 지연 115.9초)</div>
+                            <div class="preset-sub mono">Kp = 85.0, Ki = 1.20, Kd = 0.0</div>
+                        </div>
+                        <span class="preset-tag">적용</span>
+                    </button>
+
+                    <button type="button" id="preset3Btn" class="preset-btn">
+                        <div>
+                            <div class="preset-title text-amber">Case 3: PD 제어 (오버슈트 0%, 오차 6.79°C 잔존)</div>
+                            <div class="preset-sub mono">Kp = 85.0, Ki = 0.00, Kd = 300.0</div>
+                        </div>
+                        <span class="preset-tag">적용</span>
+                    </button>
+
+                    <button type="button" id="preset4Btn" class="preset-btn">
+                        <div>
+                            <div class="preset-title text-purple">Case 4: 과적분 PID 제어 (Ki 과다로 오버슈트 초과)</div>
+                            <div class="preset-sub mono">Kp = 85.0, Ki = 5.00, Kd = 300.0</div>
+                        </div>
+                        <span class="preset-tag">적용</span>
+                    </button>
+
+                    <button type="button" id="preset5Btn" class="preset-btn preset-optimal">
+                        <div>
+                            <div class="preset-title text-emerald">Case 5: 최종 PID 제어 (전 항목 합격 · Ts 90.7초)</div>
+                            <div class="preset-sub mono" style="color:#cbd5e1;">Kp = 85.0, Ki = 1.20, Kd = 300.0</div>
+                        </div>
+                        <span class="preset-tag preset-tag-opt">최적</span>
+                    </button>
+                </div>
+
+                <!-- 슬라이더 그룹 -->
+                <div class="slider-group">
+                    <!-- Kp -->
+                    <div>
+                        <div class="slider-header">
+                            <label for="kpSlider" class="slider-label">
+                                비례 이득 <span class="text-orange mono">Kp</span> <span class="slider-hint">(초기 상승 속도)</span>
+                            </label>
+                            <input type="number" id="kpInput" min="0" max="200" step="1" value="85.0" class="num-input text-orange mono">
+                        </div>
+                        <input type="range" id="kpSlider" min="0" max="200" step="1" value="85.0">
+                    </div>
+
+                    <!-- Ki -->
+                    <div>
+                        <div class="slider-header">
+                            <label for="kiSlider" class="slider-label">
+                                적분 이득 <span class="text-sky mono">Ki</span> <span class="slider-hint">(정상상태 오차 제거, 한계: <span id="kiLimitText">26.89</span>)</span>
+                            </label>
+                            <input type="number" id="kiInput" min="0" max="30" step="0.05" value="1.20" class="num-input text-sky mono">
+                        </div>
+                        <input type="range" id="kiSlider" min="0" max="30" step="0.05" value="1.20">
+                    </div>
+
+                    <!-- Kd -->
+                    <div>
+                        <div class="slider-header">
+                            <label for="kdSlider" class="slider-label">
+                                미분 이득 <span class="text-emerald mono">Kd</span> <span class="slider-hint">(가상 댐퍼 감쇠 효과)</span>
+                            </label>
+                            <input type="number" id="kdInput" min="0" max="500" step="5" value="300.0" class="num-input text-emerald mono">
+                        </div>
+                        <input type="range" id="kdSlider" min="0" max="500" step="5" value="300.0">
+                    </div>
+
+                    <!-- 외란 시나리오 설정 패널 -->
+                    <div class="disturbance-panel">
+                        <div class="dist-row">
+                            <span style="font-weight:700; color:#38bdf8;">💨 외부 외란 (오븐 문 열림) 설정</span>
+                            <div style="display:flex; align-items:center; gap:5px;">
+                                <span style="color:#94a3b8;">목표:</span>
+                                <input type="number" id="setpointInput" min="100" max="250" step="5" value="200" class="num-input mono" style="width:56px;">
+                                <span style="color:#94a3b8;">°C <span style="font-size:11px; color:#64748b;">(ΔT=<span id="deltaTText">180</span>°C)</span></span>
+                            </div>
+                        </div>
+
+                        <div class="dist-row">
+                            <select id="disturbancePreset" class="select-input" style="width:100%;">
+                                <option value="standard" selected>표준 외란: 150~160초 오븐 문 열림 (-600W 열손실)</option>
+                                <option value="strong">강한 외란: 150~165초 장시간 문 열림 (-900W 열손실)</option>
+                                <option value="double">연속 외란: 130~136초 & 210~216초 2회 문 열림 (-600W)</option>
+                                <option value="none">외란 없음 (순수 계단 응답만 확인)</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+            </section>
+        </div>
+
+        <!-- 우측 컬럼: 응답 그래프 & 성능 지표 대시보드 -->
+        <div class="col-stack">
+
+            <!-- 1. 실시간 온도-시간(T-t) 스텝 응답 그래프 -->
+            <section class="card card-flex">
+                <div class="card-header">
+                    <div>
+                        <h2 class="card-title">📈 실시간 온도 응답 곡선 (Step Response & Disturbance, Δt = 0.1s)</h2>
+                        <p id="chartSubDesc" style="font-size:12px; color:#94a3b8; margin-top:2px;">
+                            20°C → 200°C 예열 및 150~160초 오븐 문 열림 외란 인가 시 챔버 공기 온도(T₂) 복원 과정
+                        </p>
+                    </div>
+
+                    <div class="legend-row">
+                        <span class="legend-item" style="color:#cbd5e1;"><span class="line-solid-orange"></span>현재 응답</span>
+                        <span class="legend-item"><span class="line-dash-emerald"></span>목표 (<span id="legendTarget">200</span>°C)</span>
+                        <span class="legend-item"><span class="line-dash-rose"></span>한계 (<span id="legendLimit">205.4</span>°C)</span>
+                        <span class="legend-item"><span class="box-dist-sky"></span>문 열림 구간</span>
+                        <label class="checkbox-label" style="font-size:12px; color:#94a3b8;">
+                            <input type="checkbox" id="showGhostToggle" checked style="accent-color:#64748b;">
+                            <span>이전 곡선 비교</span>
+                        </label>
+                    </div>
+                </div>
+
+                <div class="chart-canvas-wrap">
+                    <canvas id="chartCanvas"></canvas>
+                </div>
+            </section>
+
+            <!-- 2. 제어 성능 자동 분석 대시보드 -->
+            <section class="card">
+                <div class="card-header" style="margin-bottom:14px;">
+                    <h2 class="card-title">📊 제어 성능 및 외란 복원 지표 자동 계산</h2>
+                    <div id="overallVerdict" class="pill-badge badge-emerald">✅ 전 항목 합격 (최종 PID 제어)</div>
+                </div>
+
+                <div class="metrics-grid">
+                    <!-- 지표 1: 최대 오버슈트 -->
+                    <div class="metric-box">
+                        <div class="metric-top">
+                            <span>최대 오버슈트 (목표 ≤ 3%)</span>
+                            <span id="osBadge" class="status-tag tag-pass">합격</span>
+                        </div>
+                        <div class="metric-val-row">
+                            <span id="osValue" class="metric-val mono">0.00%</span>
+                            <span id="peakTempValue" class="metric-subval mono">(최고 199.9°C)</span>
+                        </div>
+                        <p id="limitDescText" class="metric-desc">전 구간 최고 온도 205.4°C 이하 (재과열 방지)</p>
+                    </div>
+
+                    <!-- 지표 2: 정착 시간 / 외란 복원 -->
+                    <div class="metric-box">
+                        <div class="metric-top">
+                            <span>초기 정착 시간 Ts (≤ 120초)</span>
+                            <span id="tsBadge" class="status-tag tag-pass">합격</span>
+                        </div>
+                        <div class="metric-val-row">
+                            <span id="tsValue" class="metric-val mono">90.7초</span>
+                            <span id="distDropText" class="metric-subval mono">(외란 강하 -11.4°C)</span>
+                        </div>
+                        <p id="bandDescText" class="metric-desc">외란 종료 후 200°C ±2% 밴드 자동 복귀</p>
+                    </div>
+
+                    <!-- 지표 3: 정상상태 오차 -->
+                    <div class="metric-box">
+                        <div class="metric-top">
+                            <span>정상상태 오차 (목표 0°C)</span>
+                            <span id="essBadge" class="status-tag tag-pass">합격</span>
+                        </div>
+                        <div class="metric-val-row">
+                            <span id="essValue" class="metric-val mono">0.12°C</span>
+                            <span id="finalTempValue" class="metric-subval mono">(0.07% ≈ 0%)</span>
+                        </div>
+                        <p class="metric-desc">300초 시점 외란 극복 후 목표 온도 유지</p>
+                    </div>
+                </div>
+
+                <!-- 폐루프 전달함수 M(s) 요약 박스 -->
+                <div class="closed-loop-box">
+                    <span style="font-weight:700; color:#e2e8f0;">🔄 폐루프 전달함수 M(s):</span>
+                    <code id="closedLoopFormula" class="closed-loop-code mono">
+                        M(s) = (90s² + 25.5s + 0.36) / (900s³ + 274s² + 26.5s + 0.36)
+                    </code>
+                </div>
+            </section>
+        </div>
+    </main>
+
+    <script>
+        /**
+         * [자동제어 2차 프로젝트] 전기 오븐 온도 PID 제어 시뮬레이터 (외란 검증 강화판)
+         * - 물리 파라미터: C1 = 250 J/°C, C2 = 30 J/°C, R1 = 0.4 °C/W, R2 = 0.3 °C/W
+         * - 플랜트 전달함수: G(s) = 0.3 / (900s² + 184s + 1)
+         * - 외란 모델링: 오븐 문 열림 시 외부 대류 열손실(distLoss [W]) 인가
+         */
+
+        const R2 = 0.3;
+
+        const state = {
+            kp: 85.0,
+            ki: 1.20,
+            kd: 300.0,
+            T0: 20.0,
+            Tref: 200.0,
+            dt: 0.1,
+            duration: 300.0,
+            maxPower: 1800.0,
+
+            // 외란 시나리오 ('none' | 'standard' | 'strong' | 'double')
+            disturbanceMode: 'standard',
+            // 수동 클릭 외란 구간 배열 [{ start, end, power, label }]
+            manualDisturbances: [],
+
+            data: [],
+            ghostData: null,
+
+            metrics: {
+                peakTemp: 20,
+                overshoot: 0,
+                settlingTime: null,
+                steadyStateError: 0,
+                steadyStateErrorPct: 0,
+                finalTemp: 20,
+                maxDrop: 0,
+                burned: false
+            },
+
+            currentTime: 0,
+            isPlaying: true,
+            speed: 5,
+            lastFrameTime: null
+        };
+
+        // DOM 요소 참조
+        const kpSlider = document.getElementById('kpSlider');
+        const kiSlider = document.getElementById('kiSlider');
+        const kdSlider = document.getElementById('kdSlider');
+        const kpInput = document.getElementById('kpInput');
+        const kiInput = document.getElementById('kiInput');
+        const kdInput = document.getElementById('kdInput');
+        const setpointInput = document.getElementById('setpointInput');
+        const disturbancePreset = document.getElementById('disturbancePreset');
+        const showGhostToggle = document.getElementById('showGhostToggle');
+        const manualDoorBtn = document.getElementById('manualDoorBtn');
+
+        const timeScrubber = document.getElementById('timeScrubber');
+        const playPauseBtn = document.getElementById('playPauseBtn');
+        const playPauseIcon = document.getElementById('playPauseIcon');
+        const playPauseLabel = document.getElementById('playPauseLabel');
+        const replayBtn = document.getElementById('replayBtn');
+
+        const ovenCanvas = document.getElementById('ovenCanvas');
+        const ovenCtx = ovenCanvas.getContext('2d');
+        const chartCanvas = document.getElementById('chartCanvas');
+        const chartCtx = chartCanvas.getContext('2d');
+
+        /**
+         * 현재 활성화된 외란 시간 구간 목록 반환
+         */
+        function getDisturbanceWindows() {
+            const windows = [];
+            if (state.disturbanceMode === 'standard') {
+                windows.push({ start: 150.0, end: 160.0, power: 600.0, label: '문 열림 (-600W)' });
+            } else if (state.disturbanceMode === 'strong') {
+                windows.push({ start: 150.0, end: 165.0, power: 900.0, label: '장시간 문 열림 (-900W)' });
+            } else if (state.disturbanceMode === 'double') {
+                windows.push({ start: 130.0, end: 136.0, power: 600.0, label: '1차 문 열림' });
+                windows.push({ start: 210.0, end: 216.0, power: 600.0, label: '2차 문 열림' });
+            }
+            for (const m of state.manualDisturbances) {
+                windows.push(m);
+            }
+            return windows;
+        }
+
+        /**
+         * 1. PID 폐루프 2차 시스템 수치 시뮬레이션 (0 ~ 300초, Δt = 0.1s)
+         */
+        function runSimulation(saveGhost = false) {
+            if (saveGhost && state.data.length > 0) {
+                state.ghostData = [...state.data];
+            }
+
+            const { kp, ki, kd, T0, Tref, dt, duration, maxPower } = state;
+            const steps = Math.round(duration / dt);
+            const distWindows = getDisturbanceWindows();
+
+            let y = 0.0;
+            let dydt = 0.0;
+            const r = Tref - T0;
+
+            let integral = 0.0;
+            let prevError = r;
+
+            const results = [];
+
+            for (let i = 0; i <= steps; i++) {
+                const t = Number((i * dt).toFixed(1));
+                const currentTemp = T0 + y;
+                const error = r - y;
+
+                // 미분항 (초기 미분 킥 방지)
+                const derivative = (i === 0) ? 0.0 : (error - prevError) / dt;
+
+                // PID 제어 입력 및 조건부 적분(Clamping Anti-Windup)
+                let u = 0.0;
+                if (ki > 0) {
+                    const candIntegral = integral + (i > 0 ? error * dt : 0.0);
+                    const uRaw = kp * error + ki * candIntegral + kd * derivative;
+
+                    if (uRaw > maxPower) {
+                        u = maxPower;
+                        if (error < 0) integral = candIntegral;
+                    } else if (uRaw < 0) {
+                        u = 0.0;
+                        if (error > 0) integral = candIntegral;
+                    } else {
+                        u = uRaw;
+                        integral = candIntegral;
+                    }
+                } else {
+                    integral = 0.0;
+                    const uRaw = kp * error + kd * derivative;
+                    u = Math.min(Math.max(uRaw, 0.0), maxPower);
+                }
+
+                prevError = error;
+
+                // 현재 시각 t에 해당하는 외란 열손실 합산
+                let distLoss = 0;
+                for (const win of distWindows) {
+                    if (t >= win.start && t <= win.end) {
+                        distLoss += win.power;
+                    }
+                }
+
+                results.push({ t, temp: currentTemp, u, error, distLoss });
+
+                // 900 * y'' + 184 * y' + y = 0.3 * (u - distLoss)
+                const d2ydt2 = (R2 * (u - distLoss) - 184.0 * dydt - y) / 900.0;
+
+                // 오일러 수치적분
+                y += dydt * dt;
+                dydt += d2ydt2 * dt;
+            }
+
+            state.data = results;
+            calculateMetrics();
+            updateUI();
+        }
+
+        /**
+         * 2. 제어 성능 및 외란 복원 지표 자동 계산
+         */
+        function calculateMetrics() {
+            const { data, T0, Tref } = state;
+            const targetDelta = Tref - T0;
+            const limitTemp = T0 + targetDelta * 1.03;
+            const distWindows = getDisturbanceWindows();
+            const firstDistStart = distWindows.length > 0 ? Math.min(...distWindows.map(w => w.start)) : 301;
+
+            let peakTemp = T0;
+            let everBurned = false;
+
+            // 전 구간 최대 오버슈트 계산 (외란 복귀 시 재오버슈트까지 엄격하게 검증)
+            for (const pt of data) {
+                if (pt.temp > peakTemp) peakTemp = pt.temp;
+                if (pt.temp > limitTemp) everBurned = true;
+            }
+
+            const overshoot = peakTemp > Tref ? ((peakTemp - Tref) / targetDelta) * 100 : 0;
+
+            // 초기 정착 시간 계산 (첫 외란 발생 직전 구간 기준)
+            const preDistData = data.filter(d => d.t < firstDistStart);
+            const band = targetDelta * 0.02;
+            let settlingTime = null;
+            for (let i = preDistData.length - 1; i >= 0; i--) {
+                if (Math.abs(preDistData[i].temp - Tref) > band) {
+                    if (i < preDistData.length - 1) {
+                        settlingTime = preDistData[i + 1].t;
+                    }
+                    break;
+                }
+            }
+            if (settlingTime === 0 && preDistData.length > 0 && Math.abs(preDistData[0].temp - Tref) > band) {
+                settlingTime = null;
+            }
+
+            // 외란 발생 후 최대 온도 강하폭 계산
+            let maxDrop = 0;
+            if (distWindows.length > 0) {
+                const postDistData = data.filter(d => d.t >= firstDistStart);
+                if (postDistData.length > 0) {
+                    const minPostTemp = Math.min(...postDistData.map(d => d.temp));
+                    maxDrop = Math.max(0, Tref - minPostTemp);
+                }
+            }
+
+            const finalPt = data[data.length - 1];
+            const steadyStateError = Math.abs(Tref - finalPt.temp);
+            const steadyStateErrorPct = (steadyStateError / targetDelta) * 100;
+
+            state.metrics = {
+                peakTemp,
+                overshoot,
+                settlingTime,
+                steadyStateError,
+                steadyStateErrorPct,
+                finalTemp: finalPt.temp,
+                maxDrop,
+                burned: everBurned
+            };
+        }
+
+        /**
+         * 3. 성능 지표, Routh-Hurwitz 안정성 및 폐루프 수식 UI 갱신
+         */
+        function updateUI() {
+            const { kp, ki, kd, Tref, T0 } = state;
+            const { peakTemp, overshoot, settlingTime, steadyStateError, steadyStateErrorPct, finalTemp, maxDrop } = state.metrics;
+            const distWindows = getDisturbanceWindows();
+
+            const targetDelta = Tref - T0;
+            const limitTemp = T0 + targetDelta * 1.03;
+
+            document.getElementById('deltaTText').textContent = targetDelta.toFixed(0);
+            document.getElementById('legendTarget').textContent = Tref.toFixed(0);
+            document.getElementById('legendLimit').textContent = limitTemp.toFixed(1);
+            document.getElementById('limitDescText').textContent = `전 구간 최고 온도 ${limitTemp.toFixed(1)}°C 이하 (재과열 방지)`;
+
+            if (distWindows.length > 0) {
+                document.getElementById('distDropText').textContent = `(외란 강하 -${maxDrop.toFixed(1)}°C)`;
+                document.getElementById('bandDescText').textContent = `외란 종료 후 ${Tref.toFixed(0)}°C ±2% 밴드 자동 복귀`;
+            } else {
+                document.getElementById('distDropText').textContent = `(±2% 범위 내)`;
+                document.getElementById('bandDescText').textContent = `${(Tref - targetDelta * 0.02).toFixed(1)} ~ ${(Tref + targetDelta * 0.02).toFixed(1)}°C 구간 내 안정화`;
+            }
+
+            // Routh-Hurwitz 안정 한계
+            const c2 = 184 + R2 * kd;
+            const c1 = 1 + R2 * kp;
+            const kiMax = (c2 * c1) / (900 * R2);
+            document.getElementById('kiLimitText').textContent = kiMax.toFixed(2);
+
+            const rhBadge = document.getElementById('rhStabilityBadge');
+            if (c2 > 0 && c1 > 0 && ki >= 0 && ki < kiMax) {
+                rhBadge.className = 'pill-badge badge-emerald';
+                rhBadge.textContent = 'Routh-Hurwitz 안정';
+            } else {
+                rhBadge.className = 'pill-badge badge-rose';
+                rhBadge.textContent = '⚠️ Routh-Hurwitz 불안정 영역';
+            }
+
+            // 폐루프 전달함수 M(s)
+            const b2 = Number((R2 * kd).toFixed(2));
+            const b1 = Number((R2 * kp).toFixed(2));
+            const b0 = Number((R2 * ki).toFixed(2));
+            const a2 = Number(c2.toFixed(2));
+            const a1 = Number(c1.toFixed(2));
+            document.getElementById('closedLoopFormula').textContent =
+                `M(s) = (${b2}s² + ${b1}s + ${b0}) / (900s³ + ${a2}s² + ${a1}s + ${b0})`;
+
+            // 지표 1: 최대 오버슈트
+            const osPass = overshoot <= 3.0;
+            document.getElementById('osValue').textContent = `${overshoot.toFixed(2)}%`;
+            document.getElementById('peakTempValue').textContent = `(최고 ${peakTemp.toFixed(1)}°C)`;
+            setStatusTag('osBadge', osPass, osPass ? '합격' : '초과 (탄화)');
+
+            // 지표 2: 정착 시간
+            const tsPass = settlingTime !== null && settlingTime <= 120.0;
+            document.getElementById('tsValue').textContent = settlingTime !== null ? `${settlingTime.toFixed(1)}초` : '> 120초';
+            setStatusTag('tsBadge', tsPass, tsPass ? '합격' : '초과/미도달');
+
+            // 지표 3: 정상상태 오차
+            const essPass = steadyStateError <= 0.5;
+            document.getElementById('essValue').textContent = `${steadyStateError.toFixed(2)}°C`;
+            document.getElementById('finalTempValue').textContent = essPass
+                ? `(${steadyStateErrorPct.toFixed(2)}% ≈ 0%)`
+                : `(${steadyStateErrorPct.toFixed(2)}%, 수렴 ${finalTemp.toFixed(1)}°C)`;
+            setStatusTag('essBadge', essPass, essPass ? '합격' : '오차 잔존');
+
+            // 종합 판정
+            const verdictEl = document.getElementById('overallVerdict');
+            if (osPass && tsPass && essPass) {
+                verdictEl.className = 'pill-badge badge-emerald';
+                verdictEl.textContent = distWindows.length > 0
+                    ? '✅ 외란 복원 및 전 항목 합격 (PID 제어)'
+                    : '✅ 전 항목 합격 (최종 PID 제어)';
+            } else {
+                verdictEl.className = 'pill-badge badge-rose';
+                verdictEl.textContent = '⚠️ 목표 성능 미달 (파라미터 튜닝 필요)';
+            }
+        }
+
+        function setStatusTag(id, isPass, text) {
+            const el = document.getElementById(id);
+            el.className = isPass ? 'status-tag tag-pass' : 'status-tag tag-fail';
+            el.textContent = text;
+        }
+
+        /**
+         * 4. 캔버스 High-DPI 해상도 맞춤
+         */
+        function resizeCanvases() {
+            const dpr = window.devicePixelRatio || 1;
+
+            const ovenRect = ovenCanvas.parentElement.getBoundingClientRect();
+            if (ovenRect.width > 0 && ovenRect.height > 0) {
+                ovenCanvas.width = ovenRect.width * dpr;
+                ovenCanvas.height = ovenRect.height * dpr;
+                ovenCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            }
+
+            const chartRect = chartCanvas.parentElement.getBoundingClientRect();
+            if (chartRect.width > 0 && chartRect.height > 0) {
+                chartCanvas.width = chartRect.width * dpr;
+                chartCanvas.height = chartRect.height * dpr;
+                chartCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            }
+        }
+
+        /**
+         * 5. 좌측 전기 오븐 애니메이션 렌더링
+         */
+        function drawOven(currentPt) {
+            const w = ovenCanvas.clientWidth;
+            const h = ovenCanvas.clientHeight;
+            if (w <= 0 || h <= 0) return;
+            ovenCtx.clearRect(0, 0, w, h);
+
+            const temp = currentPt.temp;
+            const u = currentPt.u;
+            const t = currentPt.t;
+            const isDoorOpen = currentPt.distLoss > 0;
+            const { T0, Tref, maxPower } = state;
+            const limitTemp = T0 + (Tref - T0) * 1.03;
+
+            const padX = w * 0.08;
+            const padY = h * 0.08;
+            const ovenW = w - padX * 2;
+            const ovenH = h - padY * 2;
+
+            // 오븐 본체 외관
+            const bodyGrad = ovenCtx.createLinearGradient(padX, padY, padX, padY + ovenH);
+            bodyGrad.addColorStop(0, '#334155');
+            bodyGrad.addColorStop(1, '#1e293b');
+            ovenCtx.fillStyle = bodyGrad;
+            roundRect(ovenCtx, padX, padY, ovenW, ovenH, 16);
+            ovenCtx.fill();
+            ovenCtx.strokeStyle = isDoorOpen ? '#38bdf8' : '#475569';
+            ovenCtx.lineWidth = isDoorOpen ? 3 : 2;
+            ovenCtx.stroke();
+
+            // 상단 디지털 온도 디스플레이
+            const panelH = ovenH * 0.18;
+            ovenCtx.fillStyle = '#090d16';
+            roundRect(ovenCtx, padX + 14, padY + 10, ovenW - 28, panelH, 8);
+            ovenCtx.fill();
+
+            ovenCtx.font = 'bold 14px monospace';
+            ovenCtx.fillStyle = temp > limitTemp ? '#fb7185' : (isDoorOpen ? '#38bdf8' : (Math.abs(temp - Tref) <= 3.6 ? '#34d399' : '#fb923c'));
+            ovenCtx.textAlign = 'left';
+            ovenCtx.fillText(`현재: ${temp.toFixed(1)}°C`, padX + 24, padY + 10 + panelH * 0.65);
+
+            ovenCtx.fillStyle = '#94a3b8';
+            ovenCtx.textAlign = 'right';
+            ovenCtx.fillText(`목표: ${Tref.toFixed(0)}°C`, padX + ovenW - 24, padY + 10 + panelH * 0.65);
+
+            // 오븐 챔버 유리창
+            const winX = padX + 18;
+            const winY = padY + panelH + 20;
+            const winW = ovenW - 36;
+            const winH = ovenH - panelH - 34;
+
+            const heatRatio = Math.min(Math.max((temp - 20) / (Tref - 20), 0), 1.35);
+            let r, g, b;
+            if (heatRatio <= 1.0) {
+                r = Math.round(30 + heatRatio * 195);
+                g = Math.round(41 + heatRatio * 55);
+                b = Math.round(59 - heatRatio * 40);
+            } else {
+                const over = Math.min((heatRatio - 1.0) / 0.35, 1);
+                r = Math.round(225 + over * 30);
+                g = Math.round(96 - over * 75);
+                b = Math.round(19 - over * 10);
+            }
+
+            ovenCtx.fillStyle = `rgb(${r}, ${g}, ${b})`;
+            roundRect(ovenCtx, winX, winY, winW, winH, 10);
+            ovenCtx.fill();
+
+            // 문 열림 외란 시 파란 냉기 유입 표현
+            if (isDoorOpen) {
+                const coldGrad = ovenCtx.createLinearGradient(winX + winW, winY, winX, winY + winH);
+                coldGrad.addColorStop(0, 'rgba(56, 189, 248, 0.52)');
+                coldGrad.addColorStop(1, 'rgba(56, 189, 248, 0.08)');
+                ovenCtx.fillStyle = coldGrad;
+                roundRect(ovenCtx, winX, winY, winW, winH, 10);
+                ovenCtx.fill();
+            }
+
+            // 상·하단 발열 코일
+            const powerRatio = Math.min(Math.max(u / maxPower, 0), 1);
+            const coilColor = powerRatio > 0.02
+                ? `rgba(255, ${Math.round(180 - powerRatio * 140)}, ${Math.round(80 - powerRatio * 80)}, ${0.35 + powerRatio * 0.65})`
+                : '#475569';
+
+            ovenCtx.save();
+            if (powerRatio > 0.05) {
+                ovenCtx.shadowColor = '#ff4500';
+                ovenCtx.shadowBlur = 16 * powerRatio;
+            }
+            ovenCtx.strokeStyle = coilColor;
+            ovenCtx.lineWidth = 4;
+            ovenCtx.lineCap = 'round';
+            drawHeatingCoil(ovenCtx, winX + 20, winY + 14, winW - 40);
+            drawHeatingCoil(ovenCtx, winX + 20, winY + winH - 14, winW - 40);
+            ovenCtx.restore();
+
+            // 베이킹 트레이
+            const trayY = winY + winH * 0.68;
+            ovenCtx.fillStyle = '#64748b';
+            ovenCtx.fillRect(winX + 16, trayY, winW - 32, 5);
+
+            // 식빵 베이킹 상태
+            const breadW = winW * 0.36;
+            const breadH = winH * 0.28;
+            const breadX = winX + (winW - breadW) / 2;
+            const breadY = trayY - breadH;
+
+            const everOverheated = state.data.some(d => d.t <= t && d.temp > limitTemp);
+            let breadFill = '#fde68a';
+            let crustStroke = '#f59e0b';
+
+            if (everOverheated || temp > limitTemp) {
+                breadFill = '#1c1917';
+                crustStroke = '#ef4444';
+            } else if (temp > 130) {
+                const bakeProg = Math.min((temp - 130) / (Tref - 130), 1);
+                const br = Math.round(253 - bakeProg * 50);
+                const bg = Math.round(230 - bakeProg * 95);
+                const bb = Math.round(138 - bakeProg * 95);
+                breadFill = `rgb(${br}, ${bg}, ${bb})`;
+                crustStroke = '#b45309';
+            }
+
+            ovenCtx.fillStyle = breadFill;
+            ovenCtx.strokeStyle = crustStroke;
+            ovenCtx.lineWidth = 2.5;
+            roundRect(ovenCtx, breadX, breadY, breadW, breadH, 14);
+            ovenCtx.fill();
+            ovenCtx.stroke();
+
+            // 식빵 칼집 디테일
+            ovenCtx.beginPath();
+            ovenCtx.moveTo(breadX + breadW * 0.3, breadY + 6);
+            ovenCtx.lineTo(breadX + breadW * 0.25, breadY + breadH * 0.45);
+            ovenCtx.moveTo(breadX + breadW * 0.55, breadY + 6);
+            ovenCtx.lineTo(breadX + breadW * 0.5, breadY + breadH * 0.45);
+            ovenCtx.moveTo(breadX + breadW * 0.8, breadY + 6);
+            ovenCtx.lineTo(breadX + breadW * 0.75, breadY + breadH * 0.45);
+            ovenCtx.stroke();
+
+            // 과열 경고 및 연기
+            if (everOverheated || temp > limitTemp) {
+                ovenCtx.fillStyle = 'rgba(203, 213, 225, 0.45)';
+                for (let s = 0; s < 3; s++) {
+                    const offset = Math.sin(t * 2 + s * 2) * 8;
+                    const rise = ((t * 15 + s * 15) % 35);
+                    ovenCtx.beginPath();
+                    ovenCtx.arc(breadX + breadW * (0.3 + s * 0.2) + offset, breadY - 8 - rise, 7 + s * 2, 0, Math.PI * 2);
+                    ovenCtx.fill();
+                }
+
+                ovenCtx.fillStyle = 'rgba(225, 29, 72, 0.92)';
+                roundRect(ovenCtx, winX + winW * 0.12, winY + 26, winW * 0.76, 26, 6);
+                ovenCtx.fill();
+                ovenCtx.fillStyle = '#ffffff';
+                ovenCtx.font = 'bold 12px sans-serif';
+                ovenCtx.textAlign = 'center';
+                ovenCtx.fillText(`🔥 과열 경고! ${limitTemp.toFixed(1)}°C 초과로 빵이 탔습니다`, winX + winW * 0.5, winY + 43);
+            } else if (isDoorOpen) {
+                // 외란(문 열림) 배너 표시
+                ovenCtx.fillStyle = 'rgba(14, 165, 233, 0.95)';
+                roundRect(ovenCtx, winX + winW * 0.12, winY + 26, winW * 0.76, 26, 6);
+                ovenCtx.fill();
+                ovenCtx.fillStyle = '#090d16';
+                ovenCtx.font = 'bold 12px sans-serif';
+                ovenCtx.textAlign = 'center';
+                ovenCtx.fillText(`💨 오븐 문 열림! 외부 열손실 (-${currentPt.distLoss}W) 발생 중`, winX + winW * 0.5, winY + 43);
+            }
+
+            // 유리 반사광
+            ovenCtx.fillStyle = 'rgba(255, 255, 255, 0.04)';
+            ovenCtx.beginPath();
+            ovenCtx.moveTo(winX, winY);
+            ovenCtx.lineTo(winX + winW * 0.45, winY);
+            ovenCtx.lineTo(winX + winW * 0.15, winY + winH);
+            ovenCtx.lineTo(winX, winY + winH);
+            ovenCtx.closePath();
+            ovenCtx.fill();
+
+            updateStatusBadge(temp, t, limitTemp, everOverheated, isDoorOpen);
+        }
+
+        function updateStatusBadge(temp, t, limitTemp, everOverheated, isDoorOpen) {
+            const badge = document.getElementById('statusBadge');
+            const { Tref } = state;
+
+            if (everOverheated || temp > limitTemp) {
+                badge.className = 'pill-badge badge-rose';
+                badge.textContent = '🔥 과열 경고 (빵 탄화)';
+            } else if (isDoorOpen) {
+                badge.className = 'pill-badge badge-sky';
+                badge.textContent = '💨 외란 인가 중 (문 열림)';
+            } else if (Math.abs(temp - Tref) <= 3.6) {
+                badge.className = 'pill-badge badge-emerald';
+                badge.textContent = '✨ 최적 조리 온도 유지 중';
+            } else if (t > 120 && temp < Tref - 4) {
+                badge.className = 'pill-badge badge-amber';
+                badge.textContent = '⚠️ 온도 저하 / 복원 중';
+            } else {
+                badge.className = 'pill-badge badge-sky';
+                badge.textContent = '⏳ 목표 온도로 예열 중...';
+            }
+        }
+
+        function drawHeatingCoil(ctx, startX, y, width) {
+            ctx.beginPath();
+            const segments = 12;
+            const step = width / segments;
+            ctx.moveTo(startX, y);
+            for (let i = 0; i < segments; i++) {
+                const x1 = startX + i * step + step * 0.25;
+                const x2 = startX + i * step + step * 0.75;
+                const x3 = startX + (i + 1) * step;
+                ctx.lineTo(x1, y - 4);
+                ctx.lineTo(x2, y + 4);
+                ctx.lineTo(x3, y);
+            }
+            ctx.stroke();
+        }
+
+        function roundRect(ctx, x, y, w, h, r) {
+            ctx.beginPath();
+            ctx.moveTo(x + r, y);
+            ctx.lineTo(x + w - r, y);
+            ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+            ctx.lineTo(x + w, y + h - r);
+            ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+            ctx.lineTo(x + r, y + h);
+            ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+            ctx.lineTo(x, y + r);
+            ctx.quadraticCurveTo(x, y, x + r, y);
+            ctx.closePath();
+        }
+
+        /**
+         * 6. 우측 실시간 온도-시간(T-t) 응답 그래프 렌더링
+         */
+        function drawChart(currentPt) {
+            const w = chartCanvas.clientWidth;
+            const h = chartCanvas.clientHeight;
+            if (w <= 0 || h <= 0) return;
+            chartCtx.clearRect(0, 0, w, h);
+
+            const pad = { top: 26, right: 24, bottom: 38, left: 50 };
+            const plotW = w - pad.left - pad.right;
+            const plotH = h - pad.top - pad.bottom;
+
+            const maxTime = state.duration;
+            const minTemp = 0;
+            const maxTemp = Math.max(250, Math.ceil((state.metrics.peakTemp + 15) / 50) * 50);
+
+            const mapX = (t) => pad.left + (t / maxTime) * plotW;
+            const mapY = (temp) => pad.top + plotH - ((temp - minTemp) / (maxTemp - minTemp)) * plotH;
+
+            // 외란(오븐 문 열림) 발생 시간 구간 음영 표시
+            const distWindows = getDisturbanceWindows();
+            for (const win of distWindows) {
+                const x1 = mapX(win.start);
+                const x2 = mapX(Math.min(win.end, maxTime));
+                chartCtx.save();
+                chartCtx.fillStyle = 'rgba(56, 189, 248, 0.14)';
+                chartCtx.fillRect(x1, pad.top, x2 - x1, plotH);
+
+                chartCtx.strokeStyle = 'rgba(56, 189, 248, 0.5)';
+                chartCtx.lineWidth = 1;
+                chartCtx.setLineDash([3, 3]);
+                chartCtx.beginPath();
+                chartCtx.moveTo(x1, pad.top);
+                chartCtx.lineTo(x1, pad.top + plotH);
+                chartCtx.moveTo(x2, pad.top);
+                chartCtx.lineTo(x2, pad.top + plotH);
+                chartCtx.stroke();
+
+                chartCtx.fillStyle = '#38bdf8';
+                chartCtx.font = 'bold 10px sans-serif';
+                chartCtx.textAlign = 'center';
+                chartCtx.fillText(win.label || '문 열림', (x1 + x2) / 2, pad.top + 13);
+                chartCtx.restore();
+            }
+
+            // Y축 그리드
+            chartCtx.strokeStyle = '#1e293b';
+            chartCtx.lineWidth = 1;
+            chartCtx.font = '11px monospace';
+            chartCtx.fillStyle = '#64748b';
+            chartCtx.textAlign = 'right';
+
+            for (let temp = 0; temp <= maxTemp; temp += 50) {
+                const y = mapY(temp);
+                chartCtx.beginPath();
+                chartCtx.moveTo(pad.left, y);
+                chartCtx.lineTo(pad.left + plotW, y);
+                chartCtx.stroke();
+                chartCtx.fillText(`${temp}°C`, pad.left - 8, y + 4);
+            }
+
+            // X축 그리드
+            chartCtx.textAlign = 'center';
+            for (let t = 0; t <= maxTime; t += 50) {
+                const x = mapX(t);
+                chartCtx.beginPath();
+                chartCtx.moveTo(x, pad.top);
+                chartCtx.lineTo(x, pad.top + plotH);
+                chartCtx.stroke();
+                chartCtx.fillText(`${t}s`, x, pad.top + plotH + 18);
+            }
+
+            chartCtx.fillStyle = '#94a3b8';
+            chartCtx.font = 'bold 11px sans-serif';
+            chartCtx.fillText('시간 Time (s)', pad.left + plotW / 2, h - 5);
+
+            const { T0, Tref } = state;
+            const targetDelta = Tref - T0;
+            const limitTemp = T0 + targetDelta * 1.03;
+            const bandUpper = Tref + targetDelta * 0.02;
+            const bandLower = Tref - targetDelta * 0.02;
+
+            // ±2% 정착 허용 밴드 음영
+            chartCtx.fillStyle = 'rgba(16, 185, 129, 0.09)';
+            chartCtx.fillRect(pad.left, mapY(bandUpper), plotW, mapY(bandLower) - mapY(bandUpper));
+
+            // 과열 한계선 (+3%)
+            chartCtx.save();
+            chartCtx.strokeStyle = '#f43f5e';
+            chartCtx.lineWidth = 1.5;
+            chartCtx.setLineDash([5, 5]);
+            chartCtx.beginPath();
+            chartCtx.moveTo(pad.left, mapY(limitTemp));
+            chartCtx.lineTo(pad.left + plotW, mapY(limitTemp));
+            chartCtx.stroke();
+            chartCtx.fillStyle = '#fb7185';
+            chartCtx.textAlign = 'right';
+            chartCtx.fillText(`과열 한계 (${limitTemp.toFixed(1)}°C / +3%)`, pad.left + plotW - 6, mapY(limitTemp) - 6);
+            chartCtx.restore();
+
+            // 목표 온도 기준선
+            chartCtx.save();
+            chartCtx.strokeStyle = '#10b981';
+            chartCtx.lineWidth = 1.5;
+            chartCtx.setLineDash([6, 4]);
+            chartCtx.beginPath();
+            chartCtx.moveTo(pad.left, mapY(Tref));
+            chartCtx.lineTo(pad.left + plotW, mapY(Tref));
+            chartCtx.stroke();
+            chartCtx.fillStyle = '#34d399';
+            chartCtx.textAlign = 'right';
+            chartCtx.fillText(`목표 온도 (${Tref.toFixed(0)}°C)`, pad.left + plotW - 6, mapY(Tref) + 13);
+            chartCtx.restore();
+
+            // 이전 비교 곡선 (Ghost Curve)
+            if (showGhostToggle.checked && state.ghostData && state.ghostData.length > 0) {
+                chartCtx.save();
+                chartCtx.strokeStyle = 'rgba(148, 163, 184, 0.38)';
+                chartCtx.lineWidth = 2;
+                chartCtx.setLineDash([3, 3]);
+                chartCtx.beginPath();
+                state.ghostData.forEach((pt, idx) => {
+                    const x = mapX(pt.t);
+                    const y = mapY(pt.temp);
+                    if (idx === 0) chartCtx.moveTo(x, y);
+                    else chartCtx.lineTo(x, y);
+                });
+                chartCtx.stroke();
+                chartCtx.restore();
+            }
+
+            // 전체 예정 경로 연하게 표시
+            chartCtx.save();
+            chartCtx.strokeStyle = 'rgba(249, 115, 22, 0.22)';
+            chartCtx.lineWidth = 2;
+            chartCtx.beginPath();
+            state.data.forEach((pt, idx) => {
+                const x = mapX(pt.t);
+                const y = mapY(pt.temp);
+                if (idx === 0) chartCtx.moveTo(x, y);
+                else chartCtx.lineTo(x, y);
+            });
+            chartCtx.stroke();
+            chartCtx.restore();
+
+            // 현재 시점까지 진행된 메인 실선
+            chartCtx.save();
+            chartCtx.strokeStyle = '#f97316';
+            chartCtx.lineWidth = 3;
+            chartCtx.beginPath();
+            for (let i = 0; i < state.data.length; i++) {
+                const pt = state.data[i];
+                if (pt.t > currentPt.t) break;
+                const x = mapX(pt.t);
+                const y = mapY(pt.temp);
+                if (i === 0) chartCtx.moveTo(x, y);
+                else chartCtx.lineTo(x, y);
+            }
+            chartCtx.stroke();
+            chartCtx.restore();
+
+            // 현재 시점 마커 및 툴팁
+            const curX = mapX(currentPt.t);
+            const curY = mapY(currentPt.temp);
+
+            chartCtx.save();
+            chartCtx.strokeStyle = 'rgba(255, 255, 255, 0.25)';
+            chartCtx.lineWidth = 1;
+            chartCtx.beginPath();
+            chartCtx.moveTo(curX, pad.top);
+            chartCtx.lineTo(curX, pad.top + plotH);
+            chartCtx.stroke();
+
+            chartCtx.fillStyle = currentPt.distLoss > 0 ? '#38bdf8' : '#f97316';
+            chartCtx.strokeStyle = '#ffffff';
+            chartCtx.lineWidth = 2.5;
+            chartCtx.beginPath();
+            chartCtx.arc(curX, curY, 6, 0, Math.PI * 2);
+            chartCtx.fill();
+            chartCtx.stroke();
+
+            const labelText = `${currentPt.temp.toFixed(1)}°C`;
+            const boxW = 64;
+            const boxH = 22;
+            const boxX = curX + 10 + boxW > pad.left + plotW ? curX - boxW - 10 : curX + 10;
+            const boxY = Math.max(pad.top + 4, curY - 11);
+
+            chartCtx.fillStyle = '#090d16';
+            chartCtx.strokeStyle = currentPt.distLoss > 0 ? '#38bdf8' : '#f97316';
+            chartCtx.lineWidth = 1.5;
+            roundRect(chartCtx, boxX, boxY, boxW, boxH, 5);
+            chartCtx.fill();
+            chartCtx.stroke();
+
+            chartCtx.fillStyle = '#ffffff';
+            chartCtx.font = 'bold 11px monospace';
+            chartCtx.textAlign = 'center';
+            chartCtx.fillText(labelText, boxX + boxW / 2, boxY + 15);
+            chartCtx.restore();
+        }
+
+        /**
+         * 7. 메인 애니메이션 루프
+         */
+        function animate(timestamp) {
+            if (!state.lastFrameTime) state.lastFrameTime = timestamp;
+            const elapsedSec = (timestamp - state.lastFrameTime) / 1000;
+            state.lastFrameTime = timestamp;
+
+            if (state.isPlaying) {
+                state.currentTime += elapsedSec * state.speed;
+                if (state.currentTime >= state.duration) {
+                    state.currentTime = state.duration;
+                    state.isPlaying = false;
+                    updatePlayButtonUI();
+                }
+                timeScrubber.value = state.currentTime.toFixed(1);
+            }
+
+            const idx = Math.min(
+                Math.floor(state.currentTime / state.dt),
+                state.data.length - 1
+            );
+            const currentPt = state.data[Math.max(0, idx)];
+
+            if (currentPt) {
+                document.getElementById('currentTimeText').textContent = `${currentPt.t.toFixed(1)}s`;
+                document.getElementById('heaterPowerText').textContent = `${Math.round(currentPt.u).toLocaleString()} W`;
+                drawOven(currentPt);
+                drawChart(currentPt);
+            }
+
+            requestAnimationFrame(animate);
+        }
+
+        function updatePlayButtonUI() {
+            if (state.isPlaying) {
+                playPauseIcon.textContent = '⏸';
+                playPauseLabel.textContent = '일시정지';
+            } else {
+                playPauseIcon.textContent = '▶';
+                playPauseLabel.textContent = '재생';
+            }
+        }
+
+        /**
+         * 8. 이벤트 리스너 바인딩
+         */
+        function syncParam(param, value, restartAnim = true) {
+            const num = parseFloat(value);
+            if (isNaN(num)) return;
+            state[param] = num;
+
+            if (param === 'kp') { kpSlider.value = num; kpInput.value = num; }
+            if (param === 'ki') { kiSlider.value = num; kiInput.value = num; }
+            if (param === 'kd') { kdSlider.value = num; kdInput.value = num; }
+
+            runSimulation(true);
+            if (restartAnim) {
+                state.currentTime = 0;
+                state.isPlaying = true;
+                updatePlayButtonUI();
+            }
+        }
+
+        kpSlider.addEventListener('input', (e) => syncParam('kp', e.target.value, false));
+        kiSlider.addEventListener('input', (e) => syncParam('ki', e.target.value, false));
+        kdSlider.addEventListener('input', (e) => syncParam('kd', e.target.value, false));
+
+        kpInput.addEventListener('change', (e) => syncParam('kp', e.target.value, true));
+        kiInput.addEventListener('change', (e) => syncParam('ki', e.target.value, true));
+        kdInput.addEventListener('change', (e) => syncParam('kd', e.target.value, true));
+
+        setpointInput.addEventListener('change', (e) => {
+            const val = Math.min(Math.max(parseFloat(e.target.value) || 200, 100), 250);
+            e.target.value = val;
+            state.Tref = val;
+            runSimulation(true);
+            state.currentTime = 0;
+            state.isPlaying = true;
+            updatePlayButtonUI();
+        });
+
+        disturbancePreset.addEventListener('change', (e) => {
+            state.disturbanceMode = e.target.value;
+            state.manualDisturbances = [];
+            runSimulation(true);
+            state.currentTime = 0;
+            state.isPlaying = true;
+            updatePlayButtonUI();
+        });
+
+        // 수동 외란 인가 버튼 ('🚪 지금 문 열기')
+        manualDoorBtn.addEventListener('click', () => {
+            const start = Number(state.currentTime.toFixed(1));
+            if (start >= state.duration - 1) return;
+            const end = Math.min(state.duration, Number((start + 6.0).toFixed(1)));
+            state.manualDisturbances.push({
+                start,
+                end,
+                power: 650.0,
+                label: `수동 개방 (${start.toFixed(0)}s)`
+            });
+            runSimulation(false);
+            if (!state.isPlaying) {
+                state.isPlaying = true;
+                updatePlayButtonUI();
+            }
+        });
+
+        function applyPreset(kp, ki, kd, activeBtnId) {
+            runSimulation(true);
+            state.kp = kp;
+            state.ki = ki;
+            state.kd = kd;
+
+            kpSlider.value = kp; kpInput.value = kp;
+            kiSlider.value = ki; kiInput.value = ki;
+            kdSlider.value = kd; kdInput.value = kd;
+
+            document.querySelectorAll('.preset-btn').forEach(btn => {
+                btn.classList.remove('preset-active', 'preset-optimal');
+            });
+            const activeBtn = document.getElementById(activeBtnId);
+            activeBtn.classList.add('preset-active');
+
+            runSimulation(false);
+            state.currentTime = 0;
+            state.isPlaying = true;
+            updatePlayButtonUI();
+        }
+
+        document.getElementById('preset1Btn').addEventListener('click', () => applyPreset(85.0, 0.00, 0.0, 'preset1Btn'));
+        document.getElementById('preset2Btn').addEventListener('click', () => applyPreset(85.0, 1.20, 0.0, 'preset2Btn'));
+        document.getElementById('preset3Btn').addEventListener('click', () => applyPreset(85.0, 0.00, 300.0, 'preset3Btn'));
+        document.getElementById('preset4Btn').addEventListener('click', () => applyPreset(85.0, 5.00, 300.0, 'preset4Btn'));
+        document.getElementById('preset5Btn').addEventListener('click', () => applyPreset(85.0, 1.20, 300.0, 'preset5Btn'));
+
+        playPauseBtn.addEventListener('click', () => {
+            if (state.currentTime >= state.duration) {
+                state.currentTime = 0;
+            }
+            state.isPlaying = !state.isPlaying;
+            updatePlayButtonUI();
+        });
+
+        replayBtn.addEventListener('click', () => {
+            state.manualDisturbances = [];
+            runSimulation(false);
+            state.currentTime = 0;
+            state.isPlaying = true;
+            updatePlayButtonUI();
+        });
+
+        timeScrubber.addEventListener('input', (e) => {
+            state.isPlaying = false;
+            updatePlayButtonUI();
+            state.currentTime = parseFloat(e.target.value);
+        });
+
+        document.querySelectorAll('.speed-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                state.speed = parseFloat(btn.dataset.speed);
+                document.querySelectorAll('.speed-btn').forEach(b => b.classList.remove('active'));
+                btn.classList.add('active');
+            });
+        });
+
+        window.addEventListener('resize', resizeCanvases);
+        window.onload = function () {
+            resizeCanvases();
+            runSimulation(false);
+            requestAnimationFrame(animate);
+        };
+    </script>
+</body>
+</html>
